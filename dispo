@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visualizador Unificado SAC - CP</title>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 20px;
+            background-color: #f4f6f9;
+            color: #333;
+        }
+        .container {
+            max-width: 1500px;
+            margin: auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        }
+        h2 {
+            margin-top: 0;
+            color: #1e293b;
+            font-size: 22px;
+            border-bottom: 2px solid #e2e8f0;
+            padding-bottom: 10px;
+        }
+        .control-panel {
+            margin-bottom: 15px;
+            background: #f1f5f9;
+            padding: 12px 15px;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border: 1px solid #cbd5e1;
+        }
+        .control-panel input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+        }
+        .control-panel label {
+            font-weight: 500;
+            cursor: pointer;
+            user-select: none;
+            color: #334155;
+        }
+        .drop-zone {
+            border: 2px dashed #3b82f6;
+            padding: 30px;
+            text-align: center;
+            background: #eff6ff;
+            cursor: pointer;
+            border-radius: 6px;
+            font-weight: 500;
+            color: #2563eb;
+        }
+        .drop-zone.hover { background: #dbeafe; border-color: #1d4ed8; }
+        .drop-zone.loaded { background: #f0fdf4; border-color: #22c55e; color: #166534; }
+        
+        #workspace {
+            margin-top: 20px;
+            display: none;
+            grid-template-columns: 320px 1fr;
+            gap: 20px;
+        }
+        .panel-busqueda {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 15px;
+            max-height: 750px;
+            display: flex;
+            flex-direction: column;
+        }
+        .txt-buscar {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            box-sizing: border-box;
+            margin-bottom: 10px;
+        }
+        .lista-clientes {
+            overflow-y: auto;
+            flex-grow: 1;
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            border: 1px solid #e2e8f0;
+            background: white;
+            border-radius: 4px;
+        }
+        .lista-clientes li {
+            padding: 10px 12px;
+            cursor: pointer;
+            border-bottom: 1px solid #f1f5f9;
+            font-size: 13px;
+        }
+        .lista-clientes li:hover { background: #f1f5f9; }
+        .lista-clientes li.active { background: #3b82f6; color: white; font-weight: bold; }
+        
+        .panel-detalle {
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            padding: 20px;
+            overflow-x: auto;
+        }
+        .header-detalle {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        .nombre-cliente-titulo {
+            font-size: 18px;
+            font-weight: 600;
+            color: #0f172a;
+            margin: 0;
+        }
+        .btn-copiar {
+            background-color: #4f46e5;
+            color: white;
+            border: none;
+            padding: 8px 14px;
+            border-radius: 4px;
+            font-weight: 500;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+        }
+        .btn-copiar:hover { background-color: #4338ca; }
+        .btn-copiar.success { background-color: #166534; }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+            margin-bottom: 20px;
+        }
+        th, td {
+            border: 1px solid #cbd5e1;
+            padding: 6px 8px;
+            text-align: center;
+        }
+        th {
+            background: #f1f5f9;
+            color: #334155;
+        }
+        .header-talle {
+            background: #e2e8f0;
+            font-weight: bold;
+            font-size: 13px;
+        }
+        .col-izq { text-align: left; font-weight: 500; min-width: 140px; }
+        
+        .c-pt1 { background-color: #f0fdf4; color: #166534; font-weight: 500; }  
+        .c-pnd0 { background-color: #fefce8; color: #854d0e; font-weight: 500; } 
+        .c-fc7 { background-color: #f0f9ff; color: #075985; }                   
+        .c-pnd5 { background-color: #fff1f2; color: #991b1b; }                   
+        
+        .total-row { background: #f8fafc; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Visualizador de Disponibilidad Unificado - Pestaña CP (SAC)</h2>
+    
+    <div class="control-panel">
+        <input type="checkbox" id="chkQuitarFiltros" checked>
+        <label for="chkQuitarFiltros">
+            Ignorar filtros de Excel (Cargar base completa de la pestaña CP)
+        </label>
+    </div>
+
+    <div id="dropZone" class="drop-zone">
+        Arrastrá y soltá el archivo de Excel acá para leer la pestaña CP (SAC)
+    </div>
+    <input type="file" id="fileInput" accept=".xlsx, .xls" style="display: none;">
+
+    <div id="workspace">
+        <div class="panel-busqueda">
+            <input type="text" id="txtBuscar" class="txt-buscar" placeholder="Buscar Cliente...">
+            <ul id="listaClientes" class="lista-clientes"></ul>
+        </div>
+        
+        <div class="panel-detalle" id="panelDetalle">
+            <p style="color: #64748b; text-align: center; margin-top: 40px;">Seleccioná un cliente para ver su matriz consolidada de pedidos.</p>
+        </div>
+    </div>
+</div>
+
+<script>
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const txtBuscar = document.getElementById('txtBuscar');
+    const listaClientesUI = document.getElementById('listaClientes');
+    const panelDetalle = document.getElementById('panelDetalle');
+
+    let datosGlobales = [];
+    let clientesUnicos = [];
+
+    dropZone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', (e) => { if(e.target.files.length > 0) procesarArchivo(e.target.files[0]); });
+    dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('hover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('hover'));
+    dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('hover');
+        if(e.dataTransfer.files.length > 0) procesarArchivo(e.dataTransfer.files[0]);
+    });
+
+    function procesarArchivo(file) {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            
+            const sheetName = 'CP (SAC)';
+            if (!workbook.SheetNames.includes(sheetName)) {
+                alert("❌ Error: No se encontró la pestaña 'CP (SAC)' en este archivo.");
+                return;
+            }
+            
+            const sheet = workbook.Sheets[sheetName];
+            const filasRaw = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+            
+            let headerRowIndex = -1;
+            let headers = [];
+            
+            for (let i = 0; i < filasRaw.length; i++) {
+                if (filasRaw[i] && filasRaw[i].map(c => String(c).trim()).includes("Razón Social")) {
+                    headerRowIndex = i;
+                    headers = filasRaw[i].map(h => String(h || '').trim());
+                    break;
+                }
+            }
+            
+            if (headerRowIndex === -1) {
+                alert("❌ Error: No se pudo localizar la columna 'Razón Social' en la pestaña CP (SAC).");
+                return;
+            }
+
+            datosGlobales = [];
+            let ultimoClienteValido = ""; 
+            let ultimaOcValida = "";
+            let ultimoDocValido = "";
+            let ultimaFechaValida = "";
+
+            const idxRazon = headers.indexOf("Razón Social");
+            const idxOc = headers.indexOf("OC Cliente");
+            const idxDoc = headers.indexOf("Doc.ventas");
+            const idxFecha = headers.indexOf("Entrega Comprom");
+            const idxModelo = headers.indexOf("Genérico SGP");
+            const idxTalle = headers.indexOf("Talle");
+            const idxPT1 = headers.indexOf("PT1");
+            const idxPND0 = headers.indexOf("PND0");
+            const idxFC7 = headers.indexOf("FC7ds");
+            const idxPnd5 = headers.indexOf("Pnd5");
+            const idxDato = headers.indexOf("Dato?"); 
+
+            const traerTodoSinFiltro = document.getElementById('chkQuitarFiltros').checked;
+
+            for (let i = headerRowIndex + 1; i < filasRaw.length; i++) {
+                let fila = filasRaw[i];
+                if (!fila || fila.length === 0) continue;
+                
+                let clienteFila = String(fila[idxRazon] || '').trim();
+                let ocFila = String(fila[idxOc] || '').trim();
+                let docFila = String(fila[idxDoc] || '').trim();
+                let fechaFila = String(fila[idxFecha] || '').trim();
+                let valorDato = idxDato !== -1 ? String(fila[idxDato] || '').trim().toUpperCase() : "";
+                
+                // Mantenemos rellenos los datos agrupados de cabecera
+                if (clienteFila === "" && fila[idxModelo] !== "") {
+                    clienteFila = ultimoClienteValido;
+                    ocFila = ultimaOcValida;
+                    docFila = ultimoDocValido;
+                    fechaFila = ultimaFechaValida;
+                } else if (clienteFila !== "") {
+                    ultimoClienteValido = clienteFila;
+                    ultimaOcValida = ocFila;
+                    ultimoDocValido = docFila;
+                    ultimaFechaValida = fechaFila;
+                }
+
+                if (!traerTodoSinFiltro && valorDato !== "SI" && idxDato !== -1) continue; 
+                if (!clienteFila || clienteFila.toLowerCase().includes("total") || clienteFila === "undefined") continue;
+                if (!fila[idxModelo] && !fila[idxTalle]) continue; 
+
+                datosGlobales.push({
+                    razonSocial: clienteFila,
+                    ocCliente: ocFila,
+                    docVentas: docFila,
+                    entregaCompromiso: fechaFila,
+                    modelo: String(fila[idxModelo] || '').trim(),
+                    talle: String(fila[idxTalle] || '').trim(),
+                    pt1: parseInt(fila[idxPT1]) || 0,
+                    pnd0: parseInt(fila[idxPND0]) || 0,
+                    fc7ds: parseInt(fila[idxFC7]) || 0,
+                    pnd5: parseInt(fila[idxPnd5]) || 0
+                });
+            }
+
+            clientesUnicos = [...new Set(datosGlobales.map(d => d.razonSocial))].sort();
+            
+            dropZone.classList.add('loaded');
+            dropZone.innerHTML = `✅ Pestaña CP (SAC) cargada con éxito.`;
+            document.getElementById('workspace').style.display = 'grid';
+            
+            renderListaClientes(clientesUnicos);
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    function renderListaClientes(lista) {
+        listaClientesUI.innerHTML = '';
+        lista.forEach(cliente => {
+            const li = document.createElement('li');
+            li.textContent = cliente;
+            li.addEventListener('click', () => {
+                document.querySelectorAll('.lista-clientes li').forEach(el => el.classList.remove('active'));
+                li.classList.add('active');
+                verDetalleCliente(cliente);
+            });
+            listaClientesUI.appendChild(li);
+        });
+    }
+
+    txtBuscar.addEventListener('input', (e) => {
+        const filtrados = clientesUnicos.filter(c => c.toLowerCase().includes(e.target.value.toLowerCase()));
+        renderListaClientes(filtrados);
+    });
+
+    function verDetalleCliente(cliente) {
+        const registros = datosGlobales.filter(d => d.razonSocial === cliente);
+        const modelos = [...new Set(registros.map(r => r.modelo))].sort();
+        const talles = [...new Set(registros.map(r => r.talle))].sort((a,b) => parseFloat(a.replace(',','.')) - parseFloat(b.replace(',','.')));
+
+        let html = `
+        <div class="header-detalle">
+            <h3 class="nombre-cliente-titulo">🏢 ${cliente}</h3>
+            <button class="btn-copiar" id="btnCopiarTeams" onclick="copiarFormatoTeams('${cliente}')">
+                📋 Copiar Datos para Teams
+            </button>
+        </div>`;
+        
+        html += `<table>`;
+        html += `<thead><tr><th rowspan="2" class="col-izq" style="vertical-align: middle;">Modelo / Artículo</th>`;
+        talles.forEach(talle => { html += `<th colspan="4" class="header-talle">Talle ${talle}</th>`; });
+        html += `<th colspan="4" style="background:#cbd5e1; font-weight:bold;">TOTALES</th></tr>`;
+        
+        html += `<tr>`;
+        talles.forEach(() => {
+            html += `<th class="c-pt1" title="Disponible para Enviar">PT1</th>
+                     <th class="c-pnd0" title="Total Pedido">PND0</th>
+                     <th class="c-fc7" title="Próxima Semana">FC7</th>
+                     <th class="c-pnd5" title="Sin Fecha">Pnd5</th>`;
+        });
+        html += `<th class="c-pt1">PT1</th><th class="c-pnd0">PND0</th><th class="c-fc7">FC7</th><th class="c-pnd5">Pnd5</th></tr></thead><tbody>`;
+
+        let totalesVerticales = {};
+        talles.forEach(t => { totalesVerticales[t] = { pt1: 0, pnd0: 0, fc7ds: 0, pnd5: 0 }; });
+        let granTotalX = { pt1: 0, pnd0: 0, fc7ds: 0, pnd5: 0 };
+
+        modelos.forEach(mod => {
+            html += `<tr><td class="col-izq">${mod}</td>`;
+            let totalModelo = { pt1: 0, pnd0: 0, fc7ds: 0, pnd5: 0 };
+            
+            talles.forEach(talle => {
+                const match = registros.find(r => r.modelo === mod && r.talle === talle);
+                const pt1 = match ? match.pt1 : 0;
+                const pnd0 = match ? match.pnd0 : 0;
+                const fc7ds = match ? match.fc7ds : 0;
+                const pnd5 = match ? match.pnd5 : 0;
+
+                html += `<td class="c-pt1">${pt1 > 0 ? pt1 : '-'}</td>`;
+                html += `<td class="c-pnd0">${pnd0 > 0 ? pnd0 : '-'}</td>`;
+                html += `<td class="c-fc7">${fc7ds > 0 ? fc7ds : '-'}</td>`;
+                html += `<td class="c-pnd5">${pnd5 > 0 ? pnd5 : '-'}</td>`;
+
+                totalModelo.pt1 += pt1; totalModelo.pnd0 += pnd0; totalModelo.fc7ds += fc7ds; totalModelo.pnd5 += pnd5;
+                totalesVerticales[talle].pt1 += pt1; totalesVerticales[talle].pnd0 += pnd0; totalesVerticales[talle].fc7ds += fc7ds; totalesVerticales[talle].pnd5 += pnd5;
+            });
+
+            html += `<td class="c-pt1" style="font-weight:bold;">${totalModelo.pt1 > 0 ? totalModelo.pt1 : '-'}</td>`;
+            html += `<td class="c-pnd0" style="font-weight:bold;">${totalModelo.pnd0 > 0 ? totalModelo.pnd0 : '-'}</td>`;
+            html += `<td class="c-fc7" style="font-weight:bold;">${totalModelo.fc7ds > 0 ? totalModelo.fc7ds : '-'}</td>`;
+            html += `<td class="c-pnd5" style="font-weight:bold;">${totalModelo.pnd5 > 0 ? totalModelo.pnd5 : '-'}</td></tr>`;
+
+            granTotalX.pt1 += totalModelo.pt1; granTotalX.pnd0 += totalModelo.pnd0; granTotalX.fc7ds += totalModelo.fc7ds; granTotalX.pnd5 += totalModelo.pnd5;
+        });
+
+        html += `<tr class="total-row"><td class="col-izq">TOTAL GENERAL</td>`;
+        talles.forEach(talle => {
+            html += `<td class="c-pt1">${totalesVerticales[talle].pt1 > 0 ? totalesVerticales[talle].pt1 : '-'}</td>`;
+            html += `<td class="c-pnd0">${totalesVerticales[talle].pnd0 > 0 ? totalesVerticales[talle].pnd0 : '-'}</td>`;
+            html += `<td class="c-fc7">${totalesVerticales[talle].fc7ds > 0 ? totalesVerticales[talle].fc7ds : '-'}</td>`;
+            html += `<td class="c-pnd5">${totalesVerticales[talle].pnd5 > 0 ? totalesVerticales[talle].pnd5 : '-'}</td>`;
+        });
+        
+        html += `<td class="c-pt1">${granTotalX.pt1}</td><td class="c-pnd0">${granTotalX.pnd0}</td><td class="c-fc7">${granTotalX.fc7ds}</td><td class="c-pnd5">${granTotalX.pnd5}</td></tr>`;
+        html += `</tbody></table>`;
+        panelDetalle.innerHTML = html;
+    }
+
+    // FUNCIÓN EXCLUSIVA PARA CLONAR LA ESTRUCTURA IDEAL PARA TEAMS
+    function copiarFormatoTeams(cliente) {
+        const registros = datosGlobales.filter(d => d.razonSocial === cliente);
+        
+        // Creamos una tabla oculta en formato HTML nativo para que Excel/Teams la interpreten con bordes y celdas individuales
+        let tablaHtml = `<table border="1" style="border-collapse:collapse; font-family:Arial; font-size:11pt;">`;
+        tablaHtml += `<tr style="background-color:#d9d9d9; font-weight:bold;">
+                        <th>Razón Social</th>
+                        <th>OC Cliente</th>
+                        <th>Doc.ventas</th>
+                        <th>Entrega Comprom</th>
+                        <th>Genérico SGP</th>
+                        <th>Talle</th>
+                        <th>Total Pedido (PND0)</th>
+                        <th>Disponible para Enviar (PT1)</th>
+                        <th>Próxima Semana (FC7ds)</th>
+                        <th>Sin Fecha (Pnd5)</th>
+                      </tr>`;
+
+        registros.forEach(r => {
+            tablaHtml += `<tr>
+                            <td>${r.razonSocial}</td>
+                            <td>${r.ocCliente}</td>
+                            <td>${r.docVentas}</td>
+                            <td>${r.entregaCompromiso}</td>
+                            <td>${r.modelo}</td>
+                            <td style="text-align:center;">${r.talle}</td>
+                            <td style="text-align:center;">${r.pnd0}</td>
+                            <td style="text-align:center;">${r.pt1}</td>
+                            <td style="text-align:center;">${r.fc7ds}</td>
+                            <td style="text-align:center;">${r.pnd5}</td>
+                          </tr>`;
+        });
+        tablaHtml += `</table>`;
+
+        // Copiar al portapapeles simulando formato enriquecido (Rich Text)
+        const blob = new Blob([tablaHtml], { type: 'text/html' });
+        const clipboardItem = new ClipboardItem({ 'text/html': blob });
+        
+        navigator.clipboard.write([clipboardItem]).then(() => {
+            const btn = document.getElementById('btnCopiarTeams');
+            btn.textContent = "Copiado con éxito!";
+            btn.classList.add('success');
+            setTimeout(() => {
+                btn.textContent = "📋 Copiar Datos para Teams";
+                btn.classList.remove('success');
+            }, 2000);
+        }).catch(err => {
+            alert("No se pudo copiar automáticamente. Error: " + err);
+        });
+    }
+</script>
+
+</body>
+</html>
